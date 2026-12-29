@@ -1,0 +1,136 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: erp_backend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PORT:-8080}:8080"
+    env_file:
+      - ./backend/.env
+    environment:
+      - NODE_ENV=production
+      - PORT=8080
+      - REDIS_URL=${DOCKER_REDIS_URL:-redis://redis:6379}
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - erp_network
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: erp_worker
+    restart: unless-stopped
+    command: ["node", "src/worker.js"]
+    env_file:
+      - ./backend/.env
+    environment:
+      NODE_ENV: production
+      REDIS_URL: ${DOCKER_REDIS_URL:-redis://redis:6379}
+      ENABLE_BULLMQ_WORKERS: "true"
+    depends_on:
+      redis:
+        condition: service_healthy
+    # Worker has no HTTP server; Dockerfile HEALTHCHECK hits /ready and would be a false unhealthy.
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.exit(0)"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - erp_network
+
+  backup:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: erp_backup
+    restart: unless-stopped
+    command: ["node", "src/backupScheduler.js"]
+    profiles:
+      - backups
+    env_file:
+      - ./backend/.env
+    environment:
+      NODE_ENV: production
+    networks:
+      - erp_network
+
+  proxy:
+    image: nginx:alpine
+    container_name: erp_proxy
+    restart: unless-stopped
+    profiles:
+      - tls-proxy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deployment/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deployment/certs:/etc/nginx/certs:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - erp_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: erp_redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    volumes:
+      - redis_data:/data
+    networks:
+      - erp_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # Optional local MongoDB service for offline local development
+  # Run with: docker compose --profile local-db up
+  mongo:
+    image: mongo:7-jammy
+    container_name: erp_mongo
+    restart: unless-stopped
+    profiles:
+      - local-db
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - erp_network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  erp_network:
+    driver: bridge
+
+volumes:
+  redis_data:
+    driver: local
+  mongo_data:
+    driver: local

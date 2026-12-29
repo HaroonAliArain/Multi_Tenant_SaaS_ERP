@@ -1,0 +1,37 @@
+{
+  "name": "multi-tenant-saas-erp",
+  "version": "1.0.0",
+  "description": "Enterprise-Grade Multi-Tenant Cloud ERP System",
+  "type": "module",
+  "scripts": {
+    "backend:dev": "npm --prefix backend run dev",
+    "backend:start": "npm --prefix backend start",
+    "backend:test": "npm --prefix backend test",
+    "frontend:dev": "npm --prefix frontend run dev",
+    "frontend:build": "npm --prefix frontend run build",
+    "test": "npm --prefix backend test",
+    "seed": "node scripts/seed.js",
+    "backup": "node scripts/backupDatabases.js",
+    "backup:schedule": "npm --prefix backend run backup:schedule",
+    "restore": "node scripts/restoreDatabase.js",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f"
+  },
+  "keywords": [
+    "saas",
+    "multi-tenant",
+    "erp",
+    "nodejs",
+    "express",
+    "mongodb",
+    "redis"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "dotenv": "^16.4.7",
+    "mongoose": "^9.9.2"
+  }
+}

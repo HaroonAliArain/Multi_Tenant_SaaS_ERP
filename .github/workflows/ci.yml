@@ -1,0 +1,157 @@
+name: ERP CI
+
+on:
+  push:
+    branches: [main, master, develop]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "scripts/runCypressApiE2E.js"
+      - "scripts/backupDatabases.js"
+      - "scripts/restoreDatabase.js"
+      - "docker-compose.yml"
+      - "deployment/**"
+      - "package.json"
+      - ".github/workflows/ci.yml"
+  pull_request:
+    branches: [main, master, develop]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "scripts/runCypressApiE2E.js"
+      - "scripts/backupDatabases.js"
+      - "scripts/restoreDatabase.js"
+      - "docker-compose.yml"
+      - "deployment/**"
+      - "package.json"
+      - ".github/workflows/ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    name: Backend tests (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        node-version: [20.x, 22.x]
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      MONGODB_URI: mongodb://127.0.0.1:27017/erp_platform_ci
+      MONGODB_TEST_URI: mongodb://127.0.0.1:27017/erp_security_test
+      JWT_ACCESS_SECRET: ci-access-secret-minimum-32-characters-long-key
+      JWT_REFRESH_SECRET: ci-refresh-secret-minimum-32-characters-long-key
+      MFA_ENCRYPTION_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Run backend tests against local MongoDB
+        working-directory: backend
+        run: npm test
+
+  frontend-and-browser-tests:
+    name: Frontend build and browser E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      MONGODB_URI: mongodb://127.0.0.1:27017/erp_frontend_e2e_ci
+      JWT_ACCESS_SECRET: ci-access-secret-minimum-32-characters-long-key
+      JWT_REFRESH_SECRET: ci-refresh-secret-minimum-32-characters-long-key
+      MFA_ENCRYPTION_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Run mocked UI workflow tests
+        working-directory: frontend
+        run: |
+          npm run dev -- --host 127.0.0.1 > /tmp/erp-vite.log 2>&1 &
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:5173 > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:5173 > /dev/null
+          npm run e2e:run
+
+      - name: Run isolated API-backed Cypress tests
+        working-directory: frontend
+        run: npm run e2e:api
+
+  dependency-audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+
+      - name: Audit backend dependencies
+        working-directory: backend
+        run: npm audit --audit-level=high
+
+      - name: Audit frontend dependencies
+        working-directory: frontend
+        run: npm audit --audit-level=high

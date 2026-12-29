@@ -1,0 +1,48 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js",
+    "worker": "node src/worker.js",
+    "backup:schedule": "node src/backupScheduler.js",
+    "test": "node --test",
+    "smoke:stageA": "node scripts/stageAVerify.js",
+    "smoke:stageD": "node scripts/stageDSmoke.js",
+    "ops:check": "node ../scripts/checkOpsHealth.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "bcryptjs": "^3.0.3",
+    "bson": "^7.3.4",
+    "bullmq": "^6.1.0",
+    "cloudinary": "^2.10.0",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.6.2",
+    "helmet": "^8.3.0",
+    "ioredis": "^6.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.9.2",
+    "multer": "^2.2.0",
+    "nodemailer": "^10.6.6",
+    "redis": "^6.2.1",
+    "socket.io": "^4.8.3",
+    "stripe": "^22.5.0",
+    "winston": "^3.19.0",
+    "zod": "^4.4.3"
+  },
+  "directories": {
+    "test": "tests"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}
